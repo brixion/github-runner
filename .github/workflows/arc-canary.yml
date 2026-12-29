@@ -1,0 +1,40 @@
+name: ARC canary
+on:
+  push:
+    branches: [test/arc-canary-2912]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: contains(github.event.head_commit.message, 'Run ARC canary')
+    runs-on: brixion-runners-next
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check routing and Docker
+        run: |
+          [[ "$RUNNER_NAME" == brixion-runners-next-* ]]
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -F "$ARC_MIRROR"
+          echo "MIRROR=$ARC_MIRROR" >> "$GITHUB_ENV"
+      - uses: docker://alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+        with:
+          entrypoint: /bin/sh
+          args: -ec "test -f Dockerfile"
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["${{ env.MIRROR }}"]
+            [registry."${{ env.MIRROR }}"]
+              http = true
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: .github/arc.Dockerfile
+          load: true
+          tags: arc-test:local
+          cache-from: type=gha,scope=arc-smoke-${{ github.repository_id }}
+          cache-to: type=gha,scope=arc-smoke-${{ github.repository_id }},mode=max
+      - run: docker run --rm arc-test:local grep -Fx ready /probe
