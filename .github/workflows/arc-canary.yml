@@ -8,6 +8,9 @@ jobs:
   smoke:
     if: contains(github.event.head_commit.message, 'Run ARC canary')
     runs-on: brixion-runners-next
+    strategy:
+      matrix:
+        slot: ${{ fromJSON(contains(github.event.head_commit.message, 'four') && '[1,2,3,4]' || contains(github.event.head_commit.message, 'two') && '[1,2]' || '[1]') }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
