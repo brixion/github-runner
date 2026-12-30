@@ -3,7 +3,7 @@ ARG PHP_VERSION=all
 ENV PHP_VERSION_ALL="8.1 8.2 8.3 8.4 8.5"
 ENV PHP_VERSION_DEFAULT="8.5"
 
-USER root
+USER 0
 
 # Set shell with pipefail for better error handling
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -76,7 +76,7 @@ RUN npm install -g yarn @redocly/cli typescript \
 # directories to the runner user. This is the crucial step.
 RUN chown -R runner:runner /home/runner/.npm /home/runner/.npm-global
 
-USER runner
+USER 1001
 
 RUN set -ex \
   && SUDO=sudo \
@@ -149,7 +149,7 @@ RUN set -ex \
          done \
       && php -v
 
-USER root
+USER 0
 
 # Install Composer
 RUN curl -sS https://getcomposer.org/installer | php -- \
@@ -167,4 +167,19 @@ RUN curl -fsSL https://cs.symfony.com/download/php-cs-fixer-v3.phar -o /usr/loca
  && ln -sf /opt/composer/vendor/bin/phpcbf /usr/local/bin/phpcbf \
  && ln -sf /opt/composer/vendor/bin/phpstan /usr/local/bin/phpstan
 
-USER runner
+ARG PLAYWRIGHT_VERSION=1.66.1
+RUN for v in ${PHP_VERSION_ALL}; do \
+      if [ -x "/usr/bin/php$v" ]; then set -- "$@" "php$v-soap"; fi; \
+    done \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends "$@" \
+ && npx --yes "playwright@$PLAYWRIGHT_VERSION" install-deps chromium \
+ && rm -rf /var/lib/apt/lists/* /root/.npm
+
+COPY brixion-php /usr/local/bin/brixion-php
+USER 1001
+RUN default=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;') \
+ && for v in ${PHP_VERSION_ALL}; do \
+      if [ -x "/usr/bin/php$v" ]; then brixion-php "$v" || exit 1; fi; \
+    done \
+ && brixion-php "$default"
