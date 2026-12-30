@@ -18,7 +18,7 @@ This image comes with the following software and tools pre-installed:
 
 *   **Node.js 18.x**: A modern version of Node.js for JavaScript-based tools and applications.
 *   **Python 3**: The latest stable version of Python available in the base image's repositories.
-*   **PHP 8.1, 8.2, 8.3, 8.4,8.5**: Multiple PHP versions with common extensions pre-installed (mbstring, intl, mysqli, pdo_mysql, gd, xml, zip, curl, bcmath, opcache). PHP 8.5 is set as the default `php` command, while all versions are accessible via `php8.1`, `php8.2`, `php8.3`, `php8.4` and `php8.5`.
+*   **PHP 8.1–8.6**: PHP 8.5 remains the default `php` command. Use `php8.1` through `php8.6` for a specific version. Common extensions include mbstring, intl, mysqli, pdo_mysql, gd, soap, xml, zip, curl, bcmath and opcache. PHP 8.6 includes Xdebug and Imagick only when their packages are available from the PHP PPA at build time.
 
 ### Package Managers
 
@@ -46,6 +46,33 @@ A comprehensive set of build tools and libraries are included to compile native 
 *   Standard utilities like `curl`, `wget`, `unzip`, `zip`, `rsync`.
 
 ## Usage
+
+### Nightly updates (Europe/Amsterdam)
+
+At 02:00 the publication workflow checks the Noble PHP package index. If the
+selected package versions changed, the build starts no earlier than 02:15.
+The package fingerprint invalidates the PHP installation layer. A push to
+`main` or a manual run on `main` always builds. Scheduling can be delayed.
+
+On the ARC host, install `ops/nightly.py` as `nightly/nightly.py` in the
+private release directory alongside `values.yaml` (JSON), `kubeconfig`,
+`kubectl` and the pinned Helm chart. Add `ops/cron` to the owner's crontab.
+Host scripts are installed manually; the timer never downloads scripts.
+
+At 03:00 the host checks the five latest successful main publications for a
+digest recorded by the current main commit. A new image must pass an isolated
+PHP, Composer, Playwright and Docker check. At 03:15 the host rechecks the
+digest and configuration, drains for up to five minutes, updates both image
+references and checks runner readiness. A late publication waits until the
+next night. Check `nightly/update.log` and the Actions runs for errors.
+
+On failure the updater restores the previous Helm revision and values.
+Cron retries interrupted recovery every five minutes. After investigating a
+rejected deployment, move `nightly/failed.json` aside to retry that digest.
+To disable updates, remove the prepare and deploy entries, retaining recovery
+until `nightly/pending.json` is absent. Never edit the release during rollout.
+
+### Local build
 
 1.  **Build the Docker image:**
     ```bash

@@ -19,6 +19,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Test nightly updates
+        run: python3 -B -m unittest discover -s ops
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
