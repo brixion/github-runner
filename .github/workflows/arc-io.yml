@@ -1,0 +1,68 @@
+name: Compare runner setup
+on:
+  push:
+    branches: [test/arc-canary-2912]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ${{ matrix.pool }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        pool: [brixion-runners, brixion-runners-next]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Stock PHP
+        if: matrix.pool == 'brixion-runners'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: gd, soap
+          tools: none
+        env:
+          runner: self-hosted
+      - name: Local PHP
+        if: matrix.pool == 'brixion-runners-next'
+        run: brixion-php 8.5
+      - run: |
+          php -r 'exit(extension_loaded("soap") && extension_loaded("gd") ? 0 : 1);'
+          composer init --name=example/benchmark --require=monolog/monolog:3.9.0 --no-interaction
+          echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+        id: deps
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: |
+            vendor
+            ${{ matrix.pool == 'brixion-runners' && steps.deps.outputs.dir || '' }}
+          key: probe3012-${{ matrix.pool }}-monolog-3.9.0
+      - run: composer install --prefer-dist --no-interaction --no-scripts --no-progress
+      - run: npm install --no-save playwright@1.66.1
+      - name: Chromium dependencies
+        run: |
+          if [[ "$RUNNER_NAME" != brixion-runners-next-* ]] || ! ./node_modules/.bin/playwright install-deps chromium --dry-run; then
+            sudo ./node_modules/.bin/playwright install-deps chromium
+          fi
+          ./node_modules/.bin/playwright install-deps chromium --dry-run
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .github
+          file: .github/arc.Dockerfile
+          load: true
+          tags: probe:local
+          cache-from: type=gha,scope=probe3012-${{ matrix.pool }}
+          cache-to: type=gha,scope=probe3012-${{ matrix.pool }},mode=max,compression=zstd
+      - run: |
+          docker run --rm probe:local grep -Fx ready /probe
+          if [[ "$RUNNER_NAME" == brixion-runners-next-* ]]; then
+            docker exec "$(docker ps -q --filter name=buildx_buildkit | head -1)" cat /etc/buildkit/buildkitd.toml | grep -F "$ARC_MIRROR"
+          fi
+          if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
+            test "${{ steps.cache.outputs.cache-hit }}" = true
+          fi
