@@ -167,4 +167,19 @@ RUN curl -fsSL https://cs.symfony.com/download/php-cs-fixer-v3.phar -o /usr/loca
  && ln -sf /opt/composer/vendor/bin/phpcbf /usr/local/bin/phpcbf \
  && ln -sf /opt/composer/vendor/bin/phpstan /usr/local/bin/phpstan
 
+ARG PLAYWRIGHT_VERSION=1.66.1
+RUN for v in ${PHP_VERSION_ALL}; do \
+      if [ -x "/usr/bin/php$v" ]; then set -- "$@" "php$v-soap"; fi; \
+    done \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends "$@" \
+ && npx --yes "playwright@$PLAYWRIGHT_VERSION" install-deps chromium \
+ && rm -rf /var/lib/apt/lists/* /root/.npm
+
+COPY brixion-php /usr/local/bin/brixion-php
 USER runner
+RUN default=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;') \
+ && for v in ${PHP_VERSION_ALL}; do \
+      if [ -x "/usr/bin/php$v" ]; then brixion-php "$v" || exit 1; fi; \
+    done \
+ && brixion-php "$default"

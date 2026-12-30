@@ -29,6 +29,6 @@ jobs:
           push: false
           tags: ghcr.io/${{ github.repository }}:pr-check
           cache-from: type=gha,scope=image
-          cache-to: type=gha,mode=max,scope=image
+          cache-to: type=gha,mode=max,scope=image,compression=zstd
 
 

@@ -40,5 +40,5 @@ jobs:
           push: true
           tags: ghcr.io/${{ github.repository }}:latest
           cache-from: type=gha,scope=image
-          cache-to: type=gha,mode=max,scope=image
+          cache-to: type=gha,mode=max,scope=image,compression=zstd
   
