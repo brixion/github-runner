@@ -1,6 +1,6 @@
 FROM ghcr.io/actions/actions-runner:2.339.1
 ARG PHP_VERSION=all
-ENV PHP_VERSION_ALL="8.1 8.2 8.3 8.4 8.5"
+ENV PHP_VERSION_ALL="8.1 8.2 8.3 8.4 8.5 8.6"
 ENV PHP_VERSION_DEFAULT="8.5"
 
 USER 0
@@ -78,6 +78,8 @@ RUN chown -R runner:runner /home/runner/.npm /home/runner/.npm-global
 
 USER 1001
 
+ARG PHP_PACKAGES=local
+LABEL com.brixion.php-packages=$PHP_PACKAGES
 RUN set -ex \
   && SUDO=sudo \
   && PHP_VERSIONS="$PHP_VERSION_ALL" \
@@ -112,8 +114,8 @@ RUN set -ex \
            php"$v"-intl \
            php"$v"-mysql \
            php"$v"-pgsql \
-           php"$v"-zip \
-         && ($SUDO apt-get install -y --no-install-recommends php"$v"-opcache 2>/dev/null || true); \
+           php"$v"-zip || exit 1; \
+           $SUDO apt-get install -y --no-install-recommends php"$v"-opcache 2>/dev/null || true; \
          done \
       && $SUDO curl -o /usr/bin/systemctl -sL https://raw.githubusercontent.com/shivammathur/node-docker/main/systemctl-shim \
       && $SUDO chmod a+x /usr/bin/systemctl \
@@ -123,6 +125,14 @@ RUN set -ex \
     && $SUDO apt-get install -y --no-install-recommends autoconf automake gcc g++ git \
     && $SUDO apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin \
     && for v in $PHP_VERSIONS; do \
+        if [ "$v" = 8.6 ]; then \
+          for ext in xdebug imagick; do \
+            if apt-cache show "php$v-$ext" >/dev/null 2>&1; then \
+              $SUDO apt-get install -y --no-install-recommends "php$v-$ext" || exit 1; \
+            fi; \
+          done; \
+          continue; \
+        fi; \
         $SUDO apt-get install -y --no-install-recommends php"$v"-xdebug 2>/dev/null || ($SUDO spc -p "$v" -e xdebug-xdebug/xdebug@master -r verbose) \
       && $SUDO apt-get install -y --no-install-recommends php"$v"-imagick 2>/dev/null || (IMAGICK_LIBS=libmagickwand-dev $SUDO spc -p "$v" -e imagick-imagick/imagick@master -r verbose); \
       done \
@@ -145,7 +155,7 @@ RUN set -ex \
       && git --version \
       && docker --version \
       && for v in $PHP_VERSIONS; do \
-           php"$v" -v; \
+           php"$v" -v || exit 1; \
          done \
       && php -v
 
